@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Decibel Meter with Live Graph</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: #f4f4f4;
+      margin: 0;
+      padding: 20px;
+       background-color: lightblue;
+    }
+    #db {
+      font-size: 3em;
+      font-weight: bold;
+      margin: 20px 0;
+    }
+    canvas {
+      border: 1px solid #333;
+      background: white;
+      width: 90%;
+      height: 300px;
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 1.1em;
+      cursor: pointer;
+      margin: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎤 Decibel Meter with Live Graph</h1>
+  <button onclick="startMeter()">Start Measuring</button>
+  <button onclick="stopMeter()">Stop Measuring</button>
+  <p>Sound Level: <span id="db">0</span> dB</p>
+  <canvas id="graph" width="800" height="300"></canvas>
+
+  <script>
+    let audioContext, analyser, source, stream;
+    let animationId;
+    let history = [];
+    const maxPoints = 800;
+
+async function startMeter() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 2048;
+    source = audioContext.createMediaStreamSource(stream);
+    source.connect(analyser);
+
+    const dataArray = new Uint8Array(analyser.fftSize);
+    const canvas = document.getElementById("graph");
+    const ctx = canvas.getContext("2d");
+    const dbDisplay = document.getElementById("db");
+
+    // ✅ Reset graph history when starting
+    history = [];
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    function draw() {
+      analyser.getByteTimeDomainData(dataArray);
+
+      // Calculate RMS
+      let sumSquares = 0;
+      for (let i = 0; i < dataArray.length; i++) {
+        const normalized = (dataArray[i] - 128) / 128;
+        sumSquares += normalized * normalized;
+      }
+      const rms = Math.sqrt(sumSquares / dataArray.length);
+      const decibels = 20 * Math.log10(rms);
+      const dB = decibels === -Infinity ? -100 : decibels;
+
+      dbDisplay.innerText = dB.toFixed(1);
+
+      history.push(dB);
+      if (history.length > maxPoints) {
+        history.shift();
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height / 2);
+      for (let i = 0; i < history.length; i++) {
+        let y = canvas.height - ((history[i] + 100) * canvas.height / 100);
+        ctx.lineTo(i, y);
+      }
+      ctx.strokeStyle = "green";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      animationId = requestAnimationFrame(draw);
+    }
+    draw();
+
+  } catch (err) {
+    alert("Microphone access denied or not available!");
+    console.error(err);
+  }
+}
+
+
+   function stopMeter() {
+  if (animationId) {
+    cancelAnimationFrame(animationId);
+  }
+  if (source) {
+    source.disconnect();
+  }
+  if (analyser) {
+    analyser.disconnect();
+  }
+  if (stream) {
+    stream.getTracks().forEach(track => track.stop());
+  }
+  if (audioContext) {
+    audioContext.close();
+  }
+  // ❌ Removed: document.getElementById("db").innerText = "0";
+  // ✅ Now the last dB value stays on screen
+}
+
+  </script>
+</body>
+</html>
